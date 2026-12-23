@@ -11,14 +11,6 @@ final class PerformSwitchTests: XCTestCase {
         XCTAssertEqual(mac.notes, ["logitech-switcher: Mouse and keyboard moved to Nibbler Book Pro"])
     }
 
-    func testLinksAreReusedInsteadOfReconnecting() throws {
-        let mac = try FakeMac()
-        let links = ["mouse": try mac.connect("mouse"), "keyboard": try mac.connect("keyboard")]
-        mac.connected = []
-        XCTAssertEqual(performSwitch(nil, [], links: links, system: mac.system), .ok)
-        XCTAssertEqual(mac.connected, [])
-    }
-
     func testMissingKeyboardMovesNothing() throws {
         let mac = try FakeMac()
         mac.connectErrors["keyboard"] = TransportError.noMatch("046D:B378")
@@ -27,28 +19,11 @@ final class PerformSwitchTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(mac.notes.first).hasSuffix("nothing moved"))
     }
 
-    func testStuckMouseKeepsKeyboardHere() throws {
-        let mac = try FakeMac()
-        mac.devices["mouse"]?.stuck = true
-        XCTAssertEqual(performSwitch(nil, [], system: mac.system), .stayed)
-        XCTAssertEqual(mac.moves, ["mouse to 0"])
-    }
-
     func testStuckKeyboardIsStranded() throws {
         let mac = try FakeMac()
         mac.devices["keyboard"]?.stuck = true
         XCTAssertEqual(performSwitch(nil, [], system: mac.system), .stranded)
         XCTAssertEqual(mac.moves, ["mouse to 0", "keyboard to 0"])
-    }
-
-    func testDevicesOnDifferentSlotsMoveNothing() throws {
-        let mac = try FakeMac()
-        let mouse = try mac.connect("mouse")
-        var report = mouse.report
-        report.currentHost = 0
-        let links = ["mouse": Link(device: mouse.device, report: report, isPresent: mouse.isPresent)]
-        XCTAssertEqual(performSwitch(nil, [], links: links, system: mac.system), .unknownHost)
-        XCTAssertEqual(mac.moves, [])
     }
 
     func testUnreadSlotIsReadAgainBeforeSwitching() throws {

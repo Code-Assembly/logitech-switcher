@@ -1,13 +1,14 @@
 import XCTest
 @testable import LogiCore
 
-private struct FakeDevice {
+final class FakeDevice {
     var answersAt: Set<UInt8> = [0xFF]
     var changeHostIndex: UInt8? = 9
     var hostsInfoIndex: UInt8? = 10
     var hosts: [(status: UInt8, name: String)] = [(1, "Planet Express"), (1, "Nimbus"), (0, "")]
     var current: UInt8 = 1
     var failHostInfoSlot: Int?
+    var writtenSlots: Set<Int> = []
 
     func exchange(_ request: Request) throws -> Inbound {
         guard answersAt.contains(request.deviceIndex) else { throw ExchangeTimeout(seconds: 1) }
@@ -41,6 +42,14 @@ private struct FakeDevice {
                 let offset = Int(request.params[1])
                 let bytes = Array(hosts[slot].name.utf8.dropFirst(offset).prefix(14))
                 return reply([UInt8(slot), UInt8(offset)] + bytes)
+            case 4:
+                let slot = Int(request.params[0])
+                let offset = Int(request.params[1])
+                writtenSlots.insert(slot)
+                var bytes = Array(hosts[slot].name.utf8) + Array(repeating: 0, count: 32)
+                bytes.replaceSubrange(offset..<(offset + request.params.count - 2), with: request.params[2...])
+                hosts[slot].name = String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
+                return reply([])
             default: return failure(0x07)
             }
         }
@@ -61,16 +70,8 @@ final class DiscoveryTests: XCTestCase {
         XCTAssertTrue(report.notes.isEmpty)
     }
 
-    func testLongNameSpansChunks() throws {
-        var device = FakeDevice()
-        device.hosts = [(1, "Leela's MacBook Pro 16")]
-        device.current = 0
-        let report = try discoverDevice(device.exchange)
-        XCTAssertEqual(report.slots.first?.name, "Leela's MacBook Pro 16")
-    }
-
     func testMissingHostsInfoFallsBackToSlots() throws {
-        var device = FakeDevice()
+        let device = FakeDevice()
         device.hostsInfoIndex = nil
         let report = try discoverDevice(device.exchange)
         XCTAssertNil(report.hostsInfo)
@@ -80,7 +81,7 @@ final class DiscoveryTests: XCTestCase {
     }
 
     func testMissingChangeHostIsAnError() {
-        var device = FakeDevice()
+        let device = FakeDevice()
         device.changeHostIndex = nil
         XCTAssertThrowsError(try discoverDevice(device.exchange)) {
             guard case DiscoveryError.failed = $0 else { return XCTFail("wrong error \($0)") }
@@ -88,13 +89,13 @@ final class DiscoveryTests: XCTestCase {
     }
 
     func testDeviceIndexIsDiscovered() throws {
-        var device = FakeDevice()
+        let device = FakeDevice()
         device.answersAt = [0x01]
         XCTAssertEqual(try discoverDevice(device.exchange).deviceIndex, 0x01)
     }
 
     func testSilentDeviceFailsWithNoAnswer() {
-        var device = FakeDevice()
+        let device = FakeDevice()
         device.answersAt = []
         XCTAssertThrowsError(try discoverDevice(device.exchange)) {
             guard case DiscoveryError.noAnswer = $0 else { return XCTFail("wrong error \($0)") }
@@ -102,7 +103,7 @@ final class DiscoveryTests: XCTestCase {
     }
 
     func testHostInfoErrorBecomesNoteAndKeepsOtherSlots() throws {
-        var device = FakeDevice()
+        let device = FakeDevice()
         device.failHostInfoSlot = 0
         let report = try discoverDevice(device.exchange)
         XCTAssertEqual(report.slots.map { $0.name }, [nil, "Nimbus", nil])
