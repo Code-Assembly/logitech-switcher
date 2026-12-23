@@ -5,11 +5,13 @@ Macs with one key press, over Bluetooth, without Logi Options+.
 
 Press Scroll Lock on the keyboard. The Mac the devices are on sends both of them
 to the next paired Mac, cycling through Easy-Switch slots 1, 2, 3, 1, ... and
-skipping empty ones. The mouse goes first. The keyboard only follows once the mouse is
-confirmed gone. If the mouse can't move, both stay where they are. If the mouse
-moves and the keyboard then can't, use the Easy-Switch keys to bring them back
-together. Either way you get a notification. The keyboard's
-Easy-Switch keys and the mouse's button keep working as usual.
+skipping empty ones. The keyboard's Easy-Switch keys and the mouse's button keep
+working as usual.
+
+The mouse goes first, and the keyboard only follows once the mouse is confirmed
+gone. If the mouse can't move, both stay where they are. If the mouse moves and
+the keyboard then can't, use the Easy-Switch keys to bring them back together.
+Either way you get a notification.
 
 ## Two versions
 
@@ -20,14 +22,21 @@ Both do the same switching from the same code. Install one per Mac, not both.
 | Shows it is running | no | keyboard icon, dimmed when the devices are on another Mac |
 | Starts at login | always | optional: **Open at Login** in its menu, or System Settings > General > Login Items |
 | Stop it | `scripts/uninstall.sh` | **Quit** in its menu, or Cmd-drag the icon off the menu bar |
+| Download | `logitech-switcher.zip` | `logitech-switcher-menu.zip` |
 | Build | `scripts/build.sh` | `scripts/build.sh logitech-switcher-menu` |
 
-The menu also shows each device's connection and has a **Switch to Next Mac** item.
+The menu also shows each device's connection and the version, and has a
+**Switch to Next Mac** item.
+
+Get either zip from the
+[latest release](https://github.com/Code-Assembly/logitech-switcher/releases/latest),
+then follow [Install](#install). You only need [Build](#build) to make your own.
 
 ## Requirements
 
 - macOS 13 or later, Apple silicon or Intel
-- Swift 5.9+ (Xcode or the command line tools) on the Mac that builds
+- Swift 5.9+ (Xcode or the command line tools), only on a Mac that builds
+- Logi Options+ not running: it can change the same keyboard settings
 - An MX Keys S and an MX Master 4 paired over Bluetooth to every Mac. Bolt and
   Unifying receivers are not supported.
 - Each Mac on the same Easy-Switch number on both devices: if a Mac is
@@ -61,8 +70,8 @@ Apple silicon and Intel, and the zips install on a Mac with no toolchain.
 On each Mac, with the keyboard and mouse connected to it:
 
 ```bash
-scripts/install.sh                # from a checkout
-logitech-switcher/install.sh      # from the unzipped package
+scripts/install.sh                  # from a checkout, after scripts/build.sh
+bash logitech-switcher/install.sh   # from the unzipped download
 ```
 
 This copies the binary to `~/.local/bin/logitech-switcher` and starts a
@@ -76,7 +85,9 @@ Move `Logitech Switcher.app` to `/Applications` and open it. Allow Input
 Monitoring when macOS asks; the app reopens itself once it is granted. The build
 is not notarized, so on a Mac that downloaded the zip, macOS may block the first
 open: allow it in System Settings > Privacy & Security. If the background agent
-is installed, run `scripts/uninstall.sh` first; the app won't start beside it.
+is installed, run `uninstall.sh` from its zip or `scripts/` first; the app won't
+start beside it. That includes the agent from before the project was renamed from
+`logi-switch`.
 
 ### Host names
 
