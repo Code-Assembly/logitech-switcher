@@ -58,6 +58,25 @@ final class HIDPPTests: XCTestCase {
         XCTAssertFalse(theirs.answers(request))
     }
 
+    func testReplyFromOtherDeviceIndexIsNotAnAnswer() {
+        let pong = Inbound.reply(Reply(deviceIndex: 0xFF, featureIndex: 0, function: 1, softwareID: 5, params: [4, 5, 0xA5]))
+        XCTAssertTrue(pong.answers(.ping(deviceIndex: 0xFF, data: 0xA5)))
+        XCTAssertFalse(pong.answers(.ping(deviceIndex: 0x00, data: 0xA5)))
+    }
+
+    func testNextSoftwareIDNeverUsesZero() {
+        XCTAssertEqual(HIDPP.nextSoftwareID(5), 6)
+        XCTAssertEqual(HIDPP.nextSoftwareID(14), 15)
+        XCTAssertEqual(HIDPP.nextSoftwareID(15), 1)
+    }
+
+    func testHexOver16BitsIsRejected() {
+        XCTAssertEqual(try parseHex("trigger", "0x00EA"), 0x00EA)
+        for value in ["0x100D1", "-1"] {
+            XCTAssertThrowsError(try parseHex("trigger", value)) { XCTAssertEqual(($0 as? ConfigError)?.exit, .badValue) }
+        }
+    }
+
     func testNormalizePrependsMissingReportID() {
         let stripped = Array(repeating: UInt8(0), count: 19)
         XCTAssertEqual(HIDPP.normalize(reportID: 0x11, bytes: stripped).first, 0x11)

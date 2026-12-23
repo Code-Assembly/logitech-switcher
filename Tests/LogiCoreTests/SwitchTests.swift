@@ -239,6 +239,32 @@ final class SwitchTests: XCTestCase {
         XCTAssertEqual(try plan(.next, device: "keyboard", bench.exchange("keyboard")).slot, 0)
     }
 
+    func testNextSkipsSlotWithUnreadStatus() throws {
+        let bench = try Bench()
+        var mouse = try discoverDevice(bench.exchange("mouse"))
+        XCTAssertTrue(mouse.complete)
+        mouse.slots[2].status = nil
+        XCTAssertFalse(mouse.complete)
+        XCTAssertEqual(try nextSlot([mouse]), 0)
+    }
+
+    func testFailedWriteIsReportedUnlessDeviceLeft() throws {
+        struct Broken: Error, CustomStringConvertible { let description = "send failed 0xE00002C2" }
+        let bench = try Bench()
+        var pushes = try bench.pushes(.slot(0))
+        pushes[0].exchange = { _ in throw Broken() }
+        pushes[0].isPresent = { true }
+        let outcomes = LogiCore.run(pushes, started: bench.now, clock: bench.clock, backoff: Backoff(delays: bench.delays))
+        XCTAssertEqual(outcomes, [.unsent(reason: "send failed 0xE00002C2"), .skipped])
+        let (code, reason) = verdict(names, outcomes)
+        XCTAssertEqual(code, .sendFailed)
+        XCTAssertEqual(reason, "mouse send failed 0xE00002C2, keyboard left here")
+
+        pushes[0].isPresent = { false }
+        XCTAssertEqual(LogiCore.run([pushes[0]], started: bench.now, clock: bench.clock, backoff: Backoff(delays: bench.delays)),
+                       [.moved(after: 0.25)])
+    }
+
     func testNextCyclesThroughThreeHosts() throws {
         let bench = try Bench()
         var keyboard = try discoverDevice(bench.exchange("keyboard"))

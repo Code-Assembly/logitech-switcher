@@ -101,6 +101,7 @@ func describe(_ outcome: Outcome) -> [String: Any] {
     case let .moved(after): return ["result": "moved", "seconds": after]
     case .already: return ["result": "already"]
     case let .stayed(after): return ["result": "stayed", "seconds": after]
+    case let .unsent(reason): return ["result": "unsent", "reason": reason]
     case let .refused(code): return ["result": "refused", "code": Int(code), "reason": HIDPP.errorName(code)]
     case let .slept(seconds): return ["result": "slept", "seconds": seconds]
     case let .late(after): return ["result": "late", "seconds": after]
@@ -172,7 +173,8 @@ func performSwitch(_ arg: String?, _ only: [String], links: [String: Link] = [:]
     for name in names {
         do {
             let link = try links[name] ?? connect(name, reply: settings.reply)
-            devices.append((name, link.spec, link.device, link.report))
+            let report = link.report.complete ? link.report : try discoverDevice { try link.device.exchange($0, timeout: settings.reply) }
+            devices.append((name, link.spec, link.device, report))
         } catch {
             let (code, reason) = classify(error)
             return fail(code, "\(name): \(reason), nothing moved")

@@ -68,6 +68,9 @@ public struct DeviceReport: Equatable {
     public var slots: [HostSlot]
     public var notes: [String]
 
+    // False when a slot read timed out, so its pairing is unknown.
+    public var complete: Bool { hostsInfo == nil || slots.allSatisfy { $0.status != nil } }
+
     public func json(name: String) -> [String: Any] {
         func feature(_ f: Feature?) -> Any {
             guard let f else { return NSNull() }

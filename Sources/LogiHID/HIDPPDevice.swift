@@ -30,6 +30,7 @@ public final class HIDPPDevice {
     private let device: IOHIDDevice
     private let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: 64)
     private var inbox: [[UInt8]] = []
+    private var softwareID = HIDPP.softwareID
     public var onExchange: ((_ tx: [UInt8], _ rx: [UInt8]?) -> Void)?
     public var onReport: (([UInt8]) -> Void)?
     public var onRemoved: (() -> Void)?
@@ -91,6 +92,8 @@ public final class HIDPPDevice {
     }
 
     public func exchange(_ request: Request, timeout: TimeInterval) throws -> Inbound {
+        var request = request
+        request.softwareID = softwareID
         let out = request.encode()
         let writeStart = CFAbsoluteTimeGetCurrent()
         let sent = IOHIDDeviceSetReport(device, kIOHIDReportTypeOutput, CFIndex(out[0]), out, out.count)
@@ -109,6 +112,8 @@ public final class HIDPPDevice {
             let remaining = deadline - CFAbsoluteTimeGetCurrent()
             if remaining <= 0 {
                 onExchange?(out, nil)
+                // A late reply must not answer the next request of the same kind.
+                softwareID = HIDPP.nextSoftwareID(softwareID)
                 throw ExchangeTimeout(seconds: timeout)
             }
             CFRunLoopRunInMode(.defaultMode, min(remaining, 0.05), true)
