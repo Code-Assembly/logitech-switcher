@@ -56,9 +56,9 @@ func open(_ spec: ResolvedDevice) throws -> HIDPPDevice {
 }
 
 public struct Link {
-    public let spec: ResolvedDevice
-    public let device: HIDPPDevice
+    public let device: any Device
     public let report: DeviceReport
+    public let isPresent: () -> Bool
 }
 
 // The first write on a freshly opened BLE handle costs 160-930ms, so the agent
@@ -67,14 +67,14 @@ public func connect(_ name: String, reply: TimeInterval) throws -> Link {
     let spec = try resolveDevice(name)
     let device = try open(spec)
     let report = try discoverDevice { try device.exchange($0, timeout: reply) }
-    return Link(spec: spec, device: device, report: report)
+    return Link(device: device, report: report, isPresent: { HIDPPDevice.isPresent(spec) })
 }
 
-public func performSwitch(_ arg: String?, _ only: [String], links: [String: Link] = [:]) -> Exit {
-    let started = Date()
+public func performSwitch(_ arg: String?, _ only: [String], links: [String: Link] = [:], system: System = .live) -> Exit {
+    let started = system.clock.now()
     var notifyLevel = NotifyLevel.all
     func fail(_ code: Exit, _ reason: String) -> Exit {
-        if notifyLevel != .off { notify("logitech-switcher failed", reason) }
+        if notifyLevel != .off { system.notify("logitech-switcher failed", reason) }
         warn(reason)
         return code
     }
@@ -82,8 +82,8 @@ public func performSwitch(_ arg: String?, _ only: [String], links: [String: Link
     let settings: SwitchSettings
     let names: [String]
     do {
-        settings = try switchSettings()
-        names = switchOrder(only.isEmpty ? try deviceNames() : only)
+        settings = try system.settings()
+        names = switchOrder(only.isEmpty ? try system.names() : only)
     } catch {
         let (code, reason) = classify(error)
         return fail(code, reason)
@@ -91,12 +91,12 @@ public func performSwitch(_ arg: String?, _ only: [String], links: [String: Link
     notifyLevel = settings.notify
     var target = Target(arg ?? settings.target, hosts: settings.hosts)
 
-    var devices: [(name: String, spec: ResolvedDevice, device: HIDPPDevice, report: DeviceReport)] = []
+    var devices: [(name: String, link: Link, report: DeviceReport)] = []
     for name in names {
         do {
-            let link = try links[name] ?? connect(name, reply: settings.reply)
+            let link = try links[name] ?? system.connect(name, settings.reply)
             let report = link.report.complete ? link.report : try discoverDevice { try link.device.exchange($0, timeout: settings.reply) }
-            devices.append((name, link.spec, link.device, report))
+            devices.append((name, link, report))
         } catch {
             let (code, reason) = classify(error)
             return fail(code, "\(name): \(reason), nothing moved")
@@ -112,14 +112,14 @@ public func performSwitch(_ arg: String?, _ only: [String], links: [String: Link
     }
 
     var pushes: [Push] = []
-    for (name, spec, device, report) in devices {
+    for (name, link, report) in devices {
         do {
             let leg = try plan(target, device: name, report: report)
             logEvent("plan", ["device": name, "from": leg.current, "to": leg.slot, "host": leg.hostName as Any])
             // The link drops before ChangeHost is answered; only an error reply (~15ms) matters.
-            let send: Exchange = { try device.exchange($0, timeout: 0.1) }
+            let send: Exchange = { try link.device.exchange($0, timeout: 0.1) }
             pushes.append(Push(device: name, leg: leg, exchange: send, isPresent: {
-                let present = HIDPPDevice.isPresent(spec)
+                let present = link.isPresent()
                 logEvent("presence", ["device": name, "present": present])
                 return present
             }))
@@ -129,7 +129,7 @@ public func performSwitch(_ arg: String?, _ only: [String], links: [String: Link
         }
     }
 
-    let outcomes = run(pushes, started: started, backoff: Backoff(budget: settings.confirm, window: settings.window))
+    let outcomes = run(pushes, started: started, clock: system.clock, backoff: Backoff(budget: settings.confirm, window: settings.window))
     emitJSON([
         "host": ProcessInfo.processInfo.hostName,
         "target": arg ?? settings.target ?? "next",
@@ -142,6 +142,6 @@ public func performSwitch(_ arg: String?, _ only: [String], links: [String: Link
     ])
     let (code, reason) = verdict(names, outcomes)
     if code != .ok { return fail(code, reason) }
-    if settings.notify == .all { notify("logitech-switcher", switchedMessage(pushes, outcomes)) }
+    if settings.notify == .all { system.notify("logitech-switcher", switchedMessage(pushes, outcomes)) }
     return .ok
 }

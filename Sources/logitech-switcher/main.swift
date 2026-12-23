@@ -12,7 +12,7 @@ func agent() -> Never {
     setvbuf(stdout, nil, _IOLBF, 0)
     do {
         let agent = try Agent()
-        agent.start()
+        try agent.start()
         withExtendedLifetime(agent) { CFRunLoopRun() }
     } catch {
         // launchd restarts the agent at once, so exiting here would repeat the

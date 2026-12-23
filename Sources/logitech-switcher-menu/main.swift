@@ -63,7 +63,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             exit(Exit.ok.rawValue)
         }
         refreshIcon()
-        agent.start()
+        do {
+            try agent.start()
+        } catch {
+            stop("logitech-switcher config is not valid", classify(error).1)
+        }
         refreshIcon()
     }
 
