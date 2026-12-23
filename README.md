@@ -81,13 +81,26 @@ keeps the grant.
 
 ### Menu bar app
 
-Move `Logitech Switcher.app` to `/Applications` and open it. Allow Input
-Monitoring when macOS asks; the app reopens itself once it is granted. The build
-is not notarized, so on a Mac that downloaded the zip, macOS may block the first
-open: allow it in System Settings > Privacy & Security. If the background agent
-is installed, run `uninstall.sh` from its zip or `scripts/` first; the app won't
-start beside it. That includes the agent from before the project was renamed from
-`logi-switch`.
+You only need `logitech-switcher-menu.zip`. It has no install script.
+
+1. If this Mac has the background agent, or the older `logi-switch`,
+   [remove it](#remove-the-background-agent-by-hand) first. The app won't start
+   beside it.
+2. Unzip, and move `Logitech Switcher.app` to `/Applications`.
+3. Open it. The build is not notarized, so macOS warns about a downloaded copy:
+   click **Done**, then **Open Anyway** in System Settings > Privacy & Security.
+4. Allow Input Monitoring when macOS asks. The app reopens itself once it is
+   granted.
+5. Turn on **Open at Login** in its menu if you want it.
+
+If macOS says the app is damaged, or there is no **Open Anyway** button, clear the
+download mark and open it again:
+
+```bash
+xattr -dr com.apple.quarantine "/Applications/Logitech Switcher.app"
+```
+
+To update, quit the app and replace it in `/Applications`.
 
 ### Host names
 
@@ -166,12 +179,40 @@ failure has its own exit code and a one-line reason on stderr.
 
 ## Uninstall
 
+For the menu bar app, turn off **Open at Login**, quit it and delete it. For the
+background agent, use the script:
+
 ```bash
 scripts/uninstall.sh          # agent and binary
 scripts/uninstall.sh --all    # also config and log
 ```
 
-To remove the menu bar app, turn off **Open at Login**, quit it and delete it.
+### Remove the background agent by hand
+
+Without the script, this removes the agent under its current name and its old one,
+`logi-switch`. "No such process" means that one was not running.
+
+```bash
+launchctl bootout gui/$(id -u)/local.logitech-switcher.agent
+launchctl bootout gui/$(id -u)/local.logi-switch.agent
+rm -f ~/.local/bin/logitech-switcher ~/.local/bin/logi-switch
+rm -f ~/Library/LaunchAgents/local.logitech-switcher.agent.plist ~/Library/LaunchAgents/local.logi-switch.agent.plist
+```
+
+Then remove its entry in System Settings > Privacy & Security > Input Monitoring.
+
+## Scripts
+
+| Script | What it does | Needed for |
+|--------|--------------|------------|
+| `make-signing-cert.sh` | Creates the self-signed certificate in your login keychain. Run once per Mac that builds | Building |
+| `build.sh` | Builds, signs and zips the background agent into `dist/` | Building |
+| `build.sh logitech-switcher-menu` | The same for the menu bar app | Building |
+| `install.sh` | Copies the agent to `~/.local/bin`, starts it now and at every login, and removes an old `logi-switch` | Background agent |
+| `uninstall.sh` | Stops and removes the agent, including an old `logi-switch`. Keeps config and log unless you pass `--all` | Background agent |
+
+`install.sh` and `uninstall.sh` are also in `logitech-switcher.zip`. The menu bar
+app uses neither.
 
 ## Adapting it
 
