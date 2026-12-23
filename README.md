@@ -1,57 +1,64 @@
 # Logitech Switcher
 
-Move your Logitech MX Keys S keyboard and MX Master 4 mouse to your next Mac by
-pressing **Scroll Lock**. It works over Bluetooth, for up to three Macs, without
-Logi Options+.
+Switch your Logitech MX Keys S keyboard and MX Master 4 mouse between Macs with a
+single key. Press **Scroll Lock** and both devices move to your next Mac.
 
-The mouse goes first and the keyboard follows. Your Easy-Switch keys keep working
-as usual.
+It works over Bluetooth with up to three Macs, and you don't need Logi Options+.
+The Easy-Switch buttons on both devices still work as usual.
 
-## Get it
+## Before you start
 
-[Download the latest release](https://github.com/Code-Assembly/logitech-switcher/releases/latest)
-and pick one for each Mac:
+You'll need:
 
-- **`logitech-switcher-menu.zip`**: a menu bar app with an icon that shows it's
-  running. Start here if you're not sure.
-- **`logitech-switcher.zip`**: the same thing in the background, with no icon.
+- macOS 13 or later, on an Apple silicon or Intel Mac
+- An MX Keys S and an MX Master 4, both paired with each Mac over Bluetooth. USB
+  receivers aren't supported.
+- The same Easy-Switch number for each Mac on both devices. For example, if a Mac
+  is number 2 on the keyboard, it must be number 2 on the mouse.
 
-For the menu bar app:
+## Install
 
-1. Unzip it, move `Logitech Switcher.app` to `/Applications` and open it.
-2. macOS will warn you, because the app isn't notarized. Click **Done**, then
-   **Open Anyway** in System Settings > Privacy & Security.
-3. Allow Input Monitoring when asked.
-4. Click the keyboard icon and turn on **Open at Login**.
+There are two versions. Choose one for each Mac and download it from the
+[latest release](https://github.com/Code-Assembly/logitech-switcher/releases/latest):
 
-Do the same on your other Macs, then press Scroll Lock.
+- **Menu bar app** (`logitech-switcher-menu.zip`): shows an icon while it's running.
+  This is the best choice for most people.
+- **Background agent** (`logitech-switcher.zip`): does the same job without an icon.
 
-Upgrading, using the background version or stuck on a step? See the
-[install guide](docs/install.md).
+To install the menu bar app:
 
-## You'll need
+1. Unzip the download and move `Logitech Switcher.app` to your `/Applications`
+   folder.
+2. Open the app. macOS will show a warning because the app isn't notarized by Apple.
+   Click **Done**, then go to **System Settings > Privacy & Security** and click
+   **Open Anyway**.
+3. Allow Input Monitoring when macOS asks for it.
+4. To start the app automatically, click its keyboard icon in the menu bar and turn
+   on **Open at Login**.
 
-- macOS 13 or later, on Apple silicon or Intel
-- An MX Keys S and an MX Master 4, paired to each Mac over Bluetooth (not a USB
-  receiver)
-- The same Easy-Switch number for a Mac on both devices
+Repeat these steps on your other Macs, then press Scroll Lock to try it out.
 
-## More
+The [install guide](docs/install.md) covers the background agent, updating,
+uninstalling and fixing common problems.
 
-- [Install guide](docs/install.md): both versions, updates, removal and building
-  it yourself
+## Learn more
+
+- [Install guide](docs/install.md): set up, update, remove or build either version
 - [Reference](docs/reference.md): settings, commands, logs and exit codes
-- [Architecture](docs/architecture.md): how it works, and how to adapt it to other
-  devices or systems
-- [AGENTS.md](AGENTS.md): rules for coding agents and contributors
+- [Architecture](docs/architecture.md): how it works and how to adapt it
+- [AGENTS.md](AGENTS.md): guidelines for contributors and coding agents
 
-## Good to know
+## Disclaimer
 
-This is an independent project, not affiliated with or supported by Logitech.
-Logitech, MX Keys and MX Master are trademarks of Logitech. It was built and tested
-with one MX Keys S and one MX Master 4, so other firmware may behave differently.
-It switches your devices between Macs, turns on reporting for the Scroll Lock key
-and updates this Mac's name on each device. It never deletes a pairing. Use it at
-your own risk.
+This is an independent project. It isn't affiliated with, endorsed by or supported
+by Logitech. Logitech, MX Keys and MX Master are trademarks of Logitech.
 
-[MIT licence](LICENSE)
+The project has only been tested with one MX Keys S and one MX Master 4, so devices
+with different firmware may behave differently. It changes three things on your
+devices: which Mac they're connected to, whether the keyboard reports Scroll Lock
+presses, and the name stored for each Mac. It never removes a pairing. Use it at your
+own risk.
+
+## Licence
+
+Released under the [MIT licence](LICENSE).
