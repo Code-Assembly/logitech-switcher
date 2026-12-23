@@ -1,5 +1,6 @@
 import Carbon
 import Foundation
+import LogiAgent
 import LogiCore
 import LogiHID
 

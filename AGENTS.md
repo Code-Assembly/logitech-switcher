@@ -21,8 +21,9 @@ Supported setup, and nothing else:
   relies on this, and `nextSlot` refuses to run when the devices disagree.
 
 Do not add support for other models, other operating systems or Logi Options+
-coexistence unless asked. Do not add third-party dependencies: Foundation, IOKit
-and Carbon only (Carbon is used by the `keys` diagnostic only).
+coexistence unless asked. Do not add third-party dependencies: Foundation, IOKit,
+Carbon (the `keys` diagnostic only), and AppKit and ServiceManagement (the menu
+bar app only).
 
 ## Layout
 
@@ -34,13 +35,16 @@ and Carbon only (Carbon is used by the `keys` diagnostic only).
 | `Sources/LogiCore/Controls.swift` | Reprog controls `0x1B04`: control list, analytics reporting, trigger arming, `isPress` |
 | `Sources/LogiCore/HostName.swift` | Writes this Mac's name into its slot (`0x1815` fn 4) |
 | `Sources/LogiCore/Config.swift` | Config file and env overrides (`LOGITECH_*`) |
+| `Sources/LogiCore/Version.swift` | The version, for both builds and the app bundle |
 | `Sources/LogiCore/Exit.swift` | Exit codes; every failure path has its own |
 | `Sources/LogiHID/HIDPPDevice.swift` | The only IOKit code: device handle, `Presence`, `KeyWatch` |
-| `Sources/logitech-switcher/main.swift` | CLI and `performSwitch` |
-| `Sources/logitech-switcher/Agent.swift` | LaunchAgent: links devices on arrival, arms the trigger, runs switches |
+| `Sources/LogiAgent/Agent.swift` | Links devices on arrival, arms the trigger, runs switches. Shared by both versions |
+| `Sources/LogiAgent/Switcher.swift` | `connect`, `performSwitch`, notifications |
+| `Sources/logitech-switcher/main.swift` | CLI, and the `agent` command the LaunchAgent runs |
+| `Sources/logitech-switcher-menu/main.swift` | Menu bar app around the same `Agent` |
 | `Sources/logitech-switcher/Experiment.swift` | `keys` and `controls` diagnostics |
 | `Sources/spike` | Phase 0 open-permission probe, kept for debugging TCC |
-| `scripts/` | `make-signing-cert.sh`, `build.sh` (build, sign, zip), `install.sh`, `uninstall.sh`, `configure.sh` |
+| `scripts/` | `make-signing-cert.sh`, `build.sh` (build, sign, zip either version), `install.sh`, `uninstall.sh` |
 
 Protocol logic, state machines and retries live in `LogiCore` as functions over
 values, with I/O injected (`Exchange`, `Clock`, presence closures). Only
@@ -75,12 +79,16 @@ without hardware.
 - A grant does not reach a process that is already running. The agent exits
   when `IOHIDCheckAccess` says granted but opens still fail, and launchd
   restarts it.
+- The menu bar app has no launchd to restart it, so it reopens itself, once.
 - The grant is bound to the binary's path and signing certificate. Builds are
   signed with a self-signed identity (`logitech-switcher-dev`) so the grant
   survives rebuilds. Moving the binary needs a new grant.
 
 ## Rules
 
+- Never let the background agent and the menu bar app run together: both would
+  act on one press. The app refuses to start while the agent is loaded, and
+  `install.sh` refuses while the app runs.
 - Never divert, remap or suppress the Easy-Switch keys or the mouse's own
   button: they are the user's fallback.
 - Mouse first. The keyboard moves only after the mouse is confirmed gone, so a
@@ -97,7 +105,8 @@ without hardware.
 
 ```bash
 swift test            # all logic, no hardware
-scripts/build.sh      # release build, signed, plus dist/logitech-switcher.zip
+scripts/build.sh      # background agent: universal, signed, zipped in dist/
+scripts/build.sh logitech-switcher-menu   # the same for the menu bar app
 ```
 
 Tests replay real recorded traffic from

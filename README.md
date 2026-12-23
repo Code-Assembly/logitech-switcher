@@ -6,9 +6,23 @@ Macs with one key press, over Bluetooth, without Logi Options+.
 Press Scroll Lock on the keyboard. The Mac the devices are on sends both of them
 to the next paired Mac, cycling through Easy-Switch slots 1, 2, 3, 1, ... and
 skipping empty ones. The mouse goes first. The keyboard only follows once the mouse is
-confirmed gone, so the two never end up split across machines. If anything goes
-wrong, both stay where they are and you get a notification. The keyboard's
+confirmed gone. If the mouse can't move, both stay where they are. If the mouse
+moves and the keyboard then can't, use the Easy-Switch keys to bring them back
+together. Either way you get a notification. The keyboard's
 Easy-Switch keys and the mouse's button keep working as usual.
+
+## Two versions
+
+Both do the same switching from the same code. Install one per Mac, not both.
+
+| | Background agent | Menu bar app |
+|---|---|---|
+| Shows it is running | no | keyboard icon, dimmed when the devices are on another Mac |
+| Starts at login | always | optional: **Open at Login** in its menu, or System Settings > General > Login Items |
+| Stop it | `scripts/uninstall.sh` | **Quit** in its menu, or Cmd-drag the icon off the menu bar |
+| Build | `scripts/build.sh` | `scripts/build.sh logitech-switcher-menu` |
+
+The menu also shows each device's connection and has a **Switch to Next Mac** item.
 
 ## Requirements
 
@@ -34,11 +48,15 @@ Then build, sign and package:
 scripts/build.sh
 ```
 
-This writes `.build/release/logitech-switcher` and `dist/logitech-switcher.zip`,
-which holds the binary, `install.sh` and `uninstall.sh`. The zip installs on a
-Mac with no toolchain.
+This writes `dist/logitech-switcher.zip`, which holds the binary, `install.sh`
+and `uninstall.sh`. For the menu bar app, run
+`scripts/build.sh logitech-switcher-menu`, which writes
+`dist/Logitech Switcher.app` and `dist/logitech-switcher-menu.zip`. Both run on
+Apple silicon and Intel, and the zips install on a Mac with no toolchain.
 
 ## Install
+
+### Background agent
 
 On each Mac, with the keyboard and mouse connected to it:
 
@@ -52,7 +70,17 @@ LaunchAgent (`local.logitech-switcher.agent`) at login. Allow Input Monitoring
 for `logitech-switcher` when macOS asks. Running it again upgrades in place and
 keeps the grant.
 
-The agent also writes this Mac's computer name (System Settings > General >
+### Menu bar app
+
+Move `Logitech Switcher.app` to `/Applications` and open it. Allow Input
+Monitoring when macOS asks; the app reopens itself once it is granted. The build
+is not notarized, so on a Mac that downloaded the zip, macOS may block the first
+open: allow it in System Settings > Privacy & Security. If the background agent
+is installed, run `scripts/uninstall.sh` first; the app won't start beside it.
+
+### Host names
+
+Either version also writes this Mac's computer name (System Settings > General >
 About > Name) into its slot on each device, since devices keep the name from
 the time they were paired.
 
@@ -74,12 +102,19 @@ devices. To override anything, create `~/.config/logitech-switcher/config.json`:
 
 | Key | Meaning |
 |-----|---------|
-| `target` | Fixed host instead of cycling: a slot number (0-2), a `hosts` alias or a host name |
+| `target` | Fixed host instead of cycling: a slot number (0-2, so Easy-Switch 1 is slot 0), a `hosts` alias or a host name |
 | `hosts` | Named per-device slot maps |
 | `trigger` | Keyboard control that triggers a switch, from `logitech-switcher controls` |
 | `hostName` | Name written into this Mac's slot; `""` turns this off |
 | `notify` | `all`, `failures` or `off` |
 | `timeouts` | Reply wait, confirm budget per device, total send window (seconds) |
+
+Changes to `trigger`, `hostName` and `devices` need a restart: quit and reopen the
+menu bar app, or for the agent run
+
+```bash
+launchctl kickstart -k gui/$(id -u)/local.logitech-switcher.agent
+```
 
 ## Commands
 
@@ -90,13 +125,15 @@ logitech-switcher name [name] [device...]   write this Mac's name to the devices
 logitech-switcher controls [device...]      list programmable controls
 logitech-switcher keys [--analytics]        watch key, HID++ and connection events
 logitech-switcher ping [device]             check the HID++ link
+logitech-switcher version                   print the version
 ```
 
 Run from a terminal, the terminal app needs Input Monitoring too.
 
 ## Logs and exit codes
 
-The agent logs JSON lines to `~/Library/Logs/logitech-switcher.log`. Every
+Both versions log to `~/Library/Logs/logitech-switcher.log`. Past 5 MB the log
+moves to `logitech-switcher.log.1`. Every
 failure has its own exit code and a one-line reason on stderr.
 
 | Code | Meaning |
@@ -106,7 +143,7 @@ failure has its own exit code and a one-line reason on stderr.
 | 11 | Open needs root (not seen with these devices) |
 | 12, 13 | Device absent or not connected to this Mac |
 | 14 | Open failed for another reason |
-| 15-17 | Config unreadable, unknown device, bad hex value |
+| 15-17 | Config unreadable, unknown device, bad 16-bit hex value |
 | 40 | Write to the device failed |
 | 41 | Device did not answer |
 | 42 | Device refused a request (HID++ error) |
@@ -122,6 +159,32 @@ failure has its own exit code and a one-line reason on stderr.
 scripts/uninstall.sh          # agent and binary
 scripts/uninstall.sh --all    # also config and log
 ```
+
+To remove the menu bar app, turn off **Open at Login**, quit it and delete it.
+
+## Adapting it
+
+Only macOS with the two devices above is supported. If you want to change that in
+a fork:
+
+- **Other Logitech devices over Bluetooth:** set `devices` in the config, keeping
+  the names `mouse` and `keyboard`. Find the product ID in System Information >
+  Bluetooth, then check the device with `discover` and pick a `trigger` with
+  `controls`. It must support HID++ 2.0 ChangeHost (`0x1814`), and the trigger
+  control must list `analyticsKeyEvents`.
+
+  ```json
+  {"devices": {"mouse": {"vid": "0x046D", "pid": "0xB042", "usagePage": "0xFF43", "usage": "0x0202"}}}
+  ```
+
+- **Bolt or Unifying receivers:** these use short `0x10` reports and per-device
+  indexes, so the framing in `HIDPP.swift` and the device matching need work.
+- **Linux or Windows:** the protocol and switch logic in `Sources/LogiCore` uses
+  only Foundation and is the part to reuse, though it has never been compiled
+  elsewhere. Replace `Sources/LogiHID` (IOKit) with hidraw or hidapi, and
+  `Sources/LogiAgent` where it uses `osascript` and the macOS run loop.
+
+[AGENTS.md](AGENTS.md) has the code layout and the protocol facts found so far.
 
 ## Disclaimer
 

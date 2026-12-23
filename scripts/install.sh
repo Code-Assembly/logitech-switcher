@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # usage: install.sh [binary]
-# Default binary: ./logitech-switcher next to this script (a package), else this repo's release build.
+# Default binary: ./logitech-switcher next to this script (a package), else this repo's dist build.
 HERE="$(cd "$(dirname "$0")" && pwd)"
 LABEL="local.logitech-switcher.agent"
 DEST="$HOME/.local/bin/logitech-switcher"
@@ -11,7 +11,7 @@ LOG="$HOME/Library/Logs/logitech-switcher.log"
 
 src="${1:-}"
 if [ -z "$src" ]; then
-    for candidate in "$HERE/logitech-switcher" "$HERE/../.build/release/logitech-switcher"; do
+    for candidate in "$HERE/logitech-switcher" "$HERE/../dist/logitech-switcher/logitech-switcher"; do
         [ -x "$candidate" ] && src="$candidate" && break
     done
 fi
@@ -24,7 +24,22 @@ if ! codesign --verify "$src" 2>/dev/null; then
     exit 32
 fi
 
+# swift build signs ad hoc, and an Input Monitoring grant to that is lost on the next build.
+if codesign --display --verbose=2 "$src" 2>&1 | grep "Signature=adhoc" >/dev/null; then
+    echo "install: $src is only signed ad hoc, run scripts/build.sh" >&2
+    exit 32
+fi
+if pgrep -f "MacOS/logitech-switcher-menu" >/dev/null; then
+    echo "install: the menu bar app is running, quit it and turn off Open at Login first" >&2
+    exit 33
+fi
+
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
+# bootout returns before the job is gone, and bootstrap fails while it lingers.
+for _ in $(seq 50); do
+    launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1 || break
+    sleep 0.1
+done
 
 # Before the rename this installed as logi-switch; remove that and keep its config.
 if launchctl bootout "gui/$(id -u)/local.logi-switch.agent" 2>/dev/null; then
@@ -57,9 +72,10 @@ cat > "$PLIST" <<PLIST
 </plist>
 PLIST
 
+logged=$(stat -f %z "$LOG" 2>/dev/null || echo 0)
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
 sleep 2
-granted=$(grep '"agent_ready"' "$LOG" 2>/dev/null | tail -1 | grep -c '"inputMonitoring":"granted"' || true)
+granted=$(tail -c "+$((logged + 1))" "$LOG" 2>/dev/null | grep '"agent_ready"' | tail -1 | grep -c '"inputMonitoring":"granted"' || true)
 
 echo "installed $DEST, agent $LABEL, log $LOG"
 echo "the agent renames this Mac's slot on each device to the computer name ($(scutil --get ComputerName)) when they connect"
