@@ -75,7 +75,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func refreshIcon() {
         item.button?.appearsDisabled = !linked
-        item.button?.toolTip = linked ? "logitech-switcher: connected" : "logitech-switcher: running, devices not on this Mac"
+        // Not a tooltip: one shown while the devices switch can stay on screen for good.
+        item.button?.setAccessibilityLabel(linked ? "logitech-switcher: connected" : "logitech-switcher: running, devices not on this Mac")
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
