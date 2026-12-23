@@ -94,7 +94,8 @@ public func matchHost(_ query: String, in slots: [HostSlot]) -> [HostSlot] {
 }
 
 // Cycles 0-1-2-0 through slots paired on every device. Assumes Easy-Switch
-// numbering matches across devices: slot n is the same Mac on each.
+// numbering matches across devices: slot n is the same Mac on each. A slot whose
+// status could not be read is skipped: it may be empty.
 public func nextSlot(_ reports: [DeviceReport]) throws -> Int {
     let currents = reports.map(\.currentHost)
     guard let current = currents.first, currents.allSatisfy({ $0 == current }) else {
@@ -103,7 +104,7 @@ public func nextSlot(_ reports: [DeviceReport]) throws -> Int {
     let count = reports.map(\.hostCount).min() ?? 0
     for step in 1..<max(count, 1) {
         let slot = (current + step) % count
-        if reports.allSatisfy({ report in report.slots.first { $0.slot == slot }?.status != 0 }) { return slot }
+        if reports.allSatisfy({ report in report.slots.contains { $0.slot == slot && ($0.status ?? 0) != 0 } }) { return slot }
     }
     throw SwitchError.noNextHost
 }
@@ -188,6 +189,7 @@ public enum Outcome: Equatable {
     case moved(after: TimeInterval)
     case already
     case stayed(after: TimeInterval)
+    case unsent(reason: String)
     case refused(code: UInt8)
     case slept(seconds: TimeInterval)
     case late(after: TimeInterval)
@@ -223,9 +225,15 @@ func move(_ push: Push, _ started: Date, _ clock: Clock, _ backoff: Backoff) -> 
     if since > backoff.window { return .late(after: since) }
 
     // No reply is normal: the link usually drops before the device answers. Absence decides.
-    if case let .error(error)? = try? push.exchange(.setHost(push.leg)) {
-        return .refused(code: error.code)
+    // A failed write can also mean the link dropped mid-write, so absence is still checked.
+    var unsent: String?
+    do {
+        if case let .error(error) = try push.exchange(.setHost(push.leg)) { return .refused(code: error.code) }
+    } catch is ExchangeTimeout {
+    } catch {
+        unsent = "\(error)"
     }
+    let budget = unsent == nil ? backoff.budget : min(backoff.budget, 2)
 
     let start = clock.now()
     var last = start
@@ -239,7 +247,7 @@ func move(_ push: Push, _ started: Date, _ clock: Clock, _ backoff: Backoff) -> 
         last = now
         let elapsed = now.timeIntervalSince(start)
         if !push.isPresent() { return .moved(after: elapsed) }
-        if elapsed >= backoff.budget { return .stayed(after: elapsed) }
+        if elapsed >= budget { return unsent.map { .unsent(reason: $0) } ?? .stayed(after: elapsed) }
     }
     fatalError("unreachable")
 }
@@ -256,6 +264,9 @@ public func verdict(_ names: [String], _ outcomes: [Outcome]) -> (Exit, String) 
     case let .stayed(after):
         code = .stayed
         reason = "\(name) still here after \(String(format: "%.1f", after))s"
+    case let .unsent(error):
+        code = .sendFailed
+        reason = "\(name) \(error)"
     case let .refused(error):
         code = .deviceError
         reason = "\(name) refused change host: \(HIDPP.errorName(error))"

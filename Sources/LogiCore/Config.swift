@@ -55,7 +55,7 @@ public enum ConfigError: Error, CustomStringConvertible {
         switch self {
         case let .unreadable(path, reason): return "config \(path) unreadable: \(reason)"
         case let .unknownDevice(name, known): return "device '\(name)' not in config, known: \(known.sorted().joined(separator: ", "))"
-        case let .badValue(field, value): return "\(field) '\(value)' is not hex, use 0x046D style"
+        case let .badValue(field, value): return "\(field) '\(value)' is not a 16-bit hex value, use 0x046D style"
         }
     }
 
@@ -79,8 +79,8 @@ public func configPath(env: [String: String]) -> String {
 
 public func parseHex(_ field: String, _ value: String) throws -> Int {
     let digits = value.lowercased().hasPrefix("0x") ? String(value.dropFirst(2)) : value
-    guard let n = Int(digits, radix: 16) else { throw ConfigError.badValue(field: field, value: value) }
-    return n
+    guard let n = UInt16(digits, radix: 16) else { throw ConfigError.badValue(field: field, value: value) }
+    return Int(n)
 }
 
 func loadConfig(env: [String: String]) throws -> Config? {
@@ -104,7 +104,7 @@ func loadDevices(env: [String: String]) throws -> [String: DeviceSpec] {
 
 public func switchSettings(env: [String: String] = ProcessInfo.processInfo.environment) throws -> SwitchSettings {
     let config = try loadConfig(env: env)
-    let trigger = try config?.trigger.map { UInt16(truncatingIfNeeded: try parseHex("trigger", $0)) } ?? defaultTrigger
+    let trigger = try config?.trigger.map { UInt16(try parseHex("trigger", $0)) } ?? defaultTrigger
     return SwitchSettings(
         hosts: config?.hosts ?? [:],
         target: config?.target,

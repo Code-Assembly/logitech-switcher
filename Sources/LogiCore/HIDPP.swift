@@ -7,6 +7,9 @@ public enum HIDPP {
     public static let errorFeature: UInt8 = 0xFF
     public static let rootIndex: UInt8 = 0x00
     public static let softwareID: UInt8 = 0x05
+    // 0 is reserved for the device's own notifications.
+    public static func nextSoftwareID(_ id: UInt8) -> UInt8 { id % 15 + 1 }
+
     public static let deviceIndexCandidates: [UInt8] = [0xFF, 0x00, 0x01]
 
     public static func normalize(reportID: UInt32, bytes: [UInt8]) -> [UInt8] {
@@ -99,9 +102,9 @@ public enum Inbound: Equatable {
     public func answers(_ request: Request) -> Bool {
         switch self {
         case let .reply(r):
-            return r.featureIndex == request.featureIndex && r.function == request.function && r.softwareID == request.softwareID
+            return r.deviceIndex == request.deviceIndex && r.featureIndex == request.featureIndex && r.function == request.function && r.softwareID == request.softwareID
         case let .error(e):
-            return e.featureIndex == request.featureIndex && e.function == request.function && e.softwareID == request.softwareID
+            return e.deviceIndex == request.deviceIndex && e.featureIndex == request.featureIndex && e.function == request.function && e.softwareID == request.softwareID
         }
     }
 }
