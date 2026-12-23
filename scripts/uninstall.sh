@@ -12,6 +12,10 @@ LOG="$HOME/Library/Logs/logitech-switcher.log"
 
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null && echo "stopped $LABEL" || echo "agent $LABEL was not running"
 pkill -f "$DEST agent" 2>/dev/null || true
+
+# Before the rename this installed as logi-switch.
+launchctl bootout "gui/$(id -u)/local.logi-switch.agent" 2>/dev/null && echo "stopped old agent local.logi-switch.agent" || true
+rm -f "$HOME/Library/LaunchAgents/local.logi-switch.agent.plist" "$HOME/.local/bin/logi-switch"
 rm -f "$PLIST" "$DEST" && echo "removed $PLIST and $DEST"
 
 if [ "${1:-}" = "--all" ]; then

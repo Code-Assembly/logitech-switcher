@@ -77,6 +77,10 @@ public func configPath(env: [String: String]) -> String {
     env["LOGITECH_CONFIG"] ?? NSString(string: "~/.config/logitech-switcher/config.json").expandingTildeInPath
 }
 
+public func configEdited(env: [String: String] = ProcessInfo.processInfo.environment) -> Date? {
+    try? FileManager.default.attributesOfItem(atPath: configPath(env: env))[.modificationDate] as? Date
+}
+
 public func parseHex(_ field: String, _ value: String) throws -> Int {
     let digits = value.lowercased().hasPrefix("0x") ? String(value.dropFirst(2)) : value
     guard let n = UInt16(digits, radix: 16) else { throw ConfigError.badValue(field: field, value: value) }

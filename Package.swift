@@ -7,7 +7,9 @@ let package = Package(
     targets: [
         .target(name: "LogiCore"),
         .target(name: "LogiHID", dependencies: ["LogiCore"]),
-        .executableTarget(name: "logitech-switcher", dependencies: ["LogiCore", "LogiHID"]),
+        .target(name: "LogiAgent", dependencies: ["LogiCore", "LogiHID"]),
+        .executableTarget(name: "logitech-switcher", dependencies: ["LogiAgent", "LogiCore", "LogiHID"]),
+        .executableTarget(name: "logitech-switcher-menu", dependencies: ["LogiAgent", "LogiCore"]),
         .executableTarget(name: "spike", dependencies: ["LogiCore"]),
         .testTarget(name: "LogiCoreTests", dependencies: ["LogiCore"], exclude: ["Fixtures"]),
     ]
