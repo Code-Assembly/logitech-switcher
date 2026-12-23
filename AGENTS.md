@@ -119,6 +119,18 @@ chunk layout stays valid.
 Hardware checks can't run in CI or in an agent sandbox without Input
 Monitoring. Say what needs a human on the hardware rather than claiming it works.
 
+## Release
+
+1. Set the version in `Sources/LogiCore/Version.swift` and merge to `main`, which
+   only takes squash or rebase merges.
+2. From a clean checkout of `main`, run `scripts/build.sh` and
+   `scripts/build.sh logitech-switcher-menu`.
+3. Tag that commit `v<version>` and attach both zips to a GitHub release. Say in
+   the notes what was not tested on hardware.
+
+Sign every release with the same certificate, or users lose their Input
+Monitoring grant.
+
 ## Style
 
 - No comments that restate code. A comment states a constraint, a why or a

@@ -33,14 +33,15 @@ logitech-switcher)
     out="dist/logitech-switcher"
     rm -rf "$out" "$out.zip"
     mkdir -p "$out"
-    cp "$bin" scripts/install.sh scripts/uninstall.sh "$out/"
+    cp "$bin" scripts/install.sh scripts/uninstall.sh LICENSE "$out/"
     signed="$out/$PRODUCT"
     ;;
 logitech-switcher-menu)
     out="dist/Logitech Switcher.app"
     rm -rf "$out" "dist/logitech-switcher-menu.zip"
-    mkdir -p "$out/Contents/MacOS"
+    mkdir -p "$out/Contents/MacOS" "$out/Contents/Resources"
     cp "$bin" "$out/Contents/MacOS/"
+    cp LICENSE "$out/Contents/Resources/"
     cat > "$out/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -71,6 +72,6 @@ echo "$signed"
 
 # The zip carries the signed build to a Mac without a toolchain.
 if [ -n "$out" ]; then
-    ditto -c -k --keepParent "$out" "dist/$PRODUCT.zip"
+    ditto -c -k --norsrc --noextattr --keepParent "$out" "dist/$PRODUCT.zip"
     echo "dist/$PRODUCT.zip"
 fi
