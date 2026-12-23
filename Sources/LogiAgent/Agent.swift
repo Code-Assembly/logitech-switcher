@@ -11,25 +11,25 @@ public final class Agent {
     public var restart: () -> Void = { exit(Exit.tccDenied.rawValue) }
 
     private let settings: SwitchSettings
-    private let specs: [(String, ResolvedDevice)]
-    private var watchers: [Presence] = []
+    private let system: System
+    private var watchers: [AnyObject] = []
     private var links: [String: Link] = [:]
     private var present: Set<String> = []
     private var failures: [String: String] = [:]
     private var busy = false
     private var quietUntil = Date.distantPast
 
-    public init() throws {
-        settings = try switchSettings()
-        specs = try deviceNames().map { ($0, try resolveDevice($0)) }
-        devices = switchOrder(specs.map(\.0))
+    public init(system: System = .live) throws {
+        self.system = system
+        settings = try system.settings()
+        devices = switchOrder(try system.names())
     }
 
-    public func start() {
+    public func start() throws {
         rotateLog()
-        granted = HIDPPDevice.requestAccess()
-        watchers = specs.map { name, spec in
-            Presence(spec) { [unowned self] arrived in
+        granted = system.requestAccess()
+        watchers = try devices.map { name in
+            try system.watch(name) { [unowned self] arrived in
                 logEvent(arrived ? "arrived" : "left", ["device": name])
                 if arrived {
                     present.insert(name)
@@ -47,7 +47,7 @@ public final class Agent {
             "version": version, "inputMonitoring": granted ? "granted" : "missing",
         ])
         if !granted {
-            notify("logitech-switcher", "Allow Input Monitoring for logitech-switcher in System Settings, then press Scroll Lock")
+            system.notify("logitech-switcher", "Allow Input Monitoring for logitech-switcher in System Settings, then press Scroll Lock")
         }
     }
 
@@ -58,15 +58,15 @@ public final class Agent {
     // Linked handles also receive input during a switch's own exchanges, so a
     // press arriving then, or within a second after, is dropped.
     public func fire() {
-        if busy || Date() < quietUntil {
+        if busy || system.clock.now() < quietUntil {
             logEvent("trigger_ignored")
             return
         }
         busy = true
         logEvent("trigger", ["linked": links.keys.sorted()])
-        let result = performSwitch(nil, [], links: links)
+        let result = performSwitch(nil, [], links: links, system: system)
         logEvent("switch_done", ["exit": Int(result.rawValue)])
-        quietUntil = Date().addingTimeInterval(1)
+        quietUntil = system.clock.now().addingTimeInterval(1)
         busy = false
     }
 
@@ -75,7 +75,7 @@ public final class Agent {
     private func link(_ name: String) {
         guard present.contains(name), links[name] == nil else { return }
         do {
-            let link = try connect(name, reply: 2.0)
+            let link = try system.connect(name, 2.0)
             if name == "keyboard" {
                 let cid = settings.trigger
                 let index = try armTrigger(cid) { try link.device.exchange($0, timeout: 2.0) }
@@ -103,7 +103,7 @@ public final class Agent {
             granted = true
             logEvent("linked", ["device": name, "current": link.report.currentHost])
         } catch {
-            if case TransportError.open(0xE00002E2) = error, HIDPPDevice.hasAccess() {
+            if case TransportError.open(0xE00002E2) = error, system.hasAccess() {
                 logEvent("restart_for_grant")
                 restart()
             }
@@ -113,7 +113,7 @@ public final class Agent {
                 failures[name] = reason
             }
             rotateLog()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.link(name) }
+            system.after(5) { [weak self] in self?.link(name) }
         }
         onChange()
     }

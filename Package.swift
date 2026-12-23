@@ -12,5 +12,6 @@ let package = Package(
         .executableTarget(name: "logitech-switcher-menu", dependencies: ["LogiAgent", "LogiCore"]),
         .executableTarget(name: "spike", dependencies: ["LogiCore"]),
         .testTarget(name: "LogiCoreTests", dependencies: ["LogiCore"], exclude: ["Fixtures"]),
+        .testTarget(name: "LogiAgentTests", dependencies: ["LogiAgent", "LogiCore", "LogiHID"]),
     ]
 )

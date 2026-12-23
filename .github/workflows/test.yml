@@ -1,0 +1,21 @@
+name: test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: swift test
+      - name: build universal
+        run: swift build -c release --arch arm64 --arch x86_64
+      - name: check scripts
+        run: for f in scripts/*.sh; do bash -n "$f" || exit 1; done
