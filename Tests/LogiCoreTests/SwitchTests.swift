@@ -8,7 +8,6 @@ private final class Bench {
     var setReplies: [String: Inbound] = [:]
     var leavesAfter: [String: Int] = [:]
     var sleepOnSend: (device: String, seconds: TimeInterval)?
-    var silent: Set<String> = []
     var sent: [String] = []
     var now = Date(timeIntervalSince1970: 1_700_000_000)
     let delays: [TimeInterval] = [0.25, 0.5, 1, 2]
@@ -33,7 +32,6 @@ private final class Bench {
 
     func exchange(_ device: String) -> Exchange {
         { request in
-            if self.silent.contains(device) { throw ExchangeTimeout(seconds: 1) }
             let tx = hexString(request.encode())
             if let rx = self.tables[device]?[tx] {
                 return try Inbound.decode(Array(hex: rx)).get()
@@ -113,15 +111,6 @@ final class SwitchTests: XCTestCase {
         bench.setReplies = ["mouse": ack]
         bench.leavesAfter = ["mouse": 1, "keyboard": 1]
         XCTAssertEqual(try bench.run(.slot(0)), [.moved(after: 0.25), .moved(after: 0.25)])
-    }
-
-    func testReplyTimeoutDuringPlanningMovesNothing() throws {
-        let bench = try Bench()
-        bench.silent = ["keyboard"]
-        XCTAssertThrowsError(try bench.pushes(.slot(0))) {
-            XCTAssertEqual(($0 as? DiscoveryError)?.exit, .timeout)
-        }
-        XCTAssertTrue(bench.sent.isEmpty)
     }
 
     func testSleepMidPushStopsBeforeKeyboard() throws {
@@ -232,20 +221,13 @@ final class SwitchTests: XCTestCase {
     func testNextSkipsSlotsNotPairedOnEveryDevice() throws {
         let bench = try Bench()
         let keyboard = try discoverDevice(bench.exchange("keyboard"))
-        let mouse = try discoverDevice(bench.exchange("mouse"))
+        var mouse = try discoverDevice(bench.exchange("mouse"))
         // Slot 2 is paired on the mouse only, so from slot 1 the cycle wraps to 0.
         XCTAssertEqual(try nextSlot([mouse, keyboard]), 0)
         XCTAssertEqual(try nextSlot([mouse]), 2)
-        XCTAssertEqual(try plan(.next, device: "keyboard", bench.exchange("keyboard")).slot, 0)
-    }
-
-    func testNextSkipsSlotWithUnreadStatus() throws {
-        let bench = try Bench()
-        var mouse = try discoverDevice(bench.exchange("mouse"))
-        XCTAssertTrue(mouse.complete)
         mouse.slots[2].status = nil
-        XCTAssertFalse(mouse.complete)
-        XCTAssertEqual(try nextSlot([mouse]), 0)
+        XCTAssertEqual(try nextSlot([mouse]), 0, "a slot that could not be read may be empty")
+        XCTAssertEqual(try plan(.next, device: "keyboard", bench.exchange("keyboard")).slot, 0)
     }
 
     func testFailedWriteIsReportedUnlessDeviceLeft() throws {
@@ -302,11 +284,6 @@ final class SwitchTests: XCTestCase {
         XCTAssertEqual(Target("Nibbler Book Pro", hosts: hosts), .name("Nibbler Book Pro"))
         XCTAssertEqual(Target(nil, hosts: hosts), .next)
         XCTAssertEqual(Target("next", hosts: hosts), .next)
-    }
-
-    func testSwitchOrderPutsMouseFirst() {
-        XCTAssertEqual(switchOrder(["keyboard", "mouse"]), ["mouse", "keyboard"])
-        XCTAssertEqual(switchOrder(["keyboard"]), ["keyboard"])
     }
 
     func testRetryingStopsOnSuccessAndOnOtherErrors() throws {

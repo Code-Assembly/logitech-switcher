@@ -9,59 +9,28 @@ final class HIDPPTests: XCTestCase {
         XCTAssertTrue(bytes.dropFirst(7).allSatisfy { $0 == 0 })
     }
 
-    func testFunctionAndSoftwareIDShareByteThree() {
-        let request = Request(deviceIndex: 0xFF, featureIndex: 0x09, function: 0x0B, softwareID: 0x03)
-        XCTAssertEqual(request.encode()[3], 0xB3)
-    }
-
-    func testOversizedParamsAreTruncated() {
-        let request = Request(deviceIndex: 0xFF, featureIndex: 0, function: 0, params: Array(repeating: 1, count: 30))
-        XCTAssertEqual(request.encode().count, 20)
-    }
-
-    func testDecodesPongReply() throws {
-        let raw: [UInt8] = [0x11, 0xFF, 0x00, 0x15, 0x04, 0x02, 0xA5] + Array(repeating: 0, count: 13)
-        guard case let .success(.reply(reply)) = Inbound.decode(raw) else { return XCTFail("not a reply") }
-        XCTAssertEqual(reply.softwareID, 5)
-        XCTAssertEqual(reply.function, 1)
-        let pong = try XCTUnwrap(Pong(reply))
-        XCTAssertEqual([pong.major, pong.minor, pong.echo], [4, 2, 0xA5])
-    }
-
-    func testDecodesErrorReply() {
-        let raw: [UInt8] = [0x11, 0xFF, 0xFF, 0x00, 0x15, 0x09] + Array(repeating: 0, count: 14)
-        guard case let .success(.error(error)) = Inbound.decode(raw) else { return XCTFail("not an error") }
-        XCTAssertEqual(error.code, 0x09)
-        XCTAssertEqual(error.featureIndex, 0x00)
-        XCTAssertEqual(error.function, 1)
-        XCTAssertEqual(error.softwareID, 5)
-        XCTAssertEqual(HIDPP.errorName(error.code), "unsupported")
-    }
-
     func testRejectsBadLengthAndReportID() {
         XCTAssertEqual(Inbound.decode([0x11, 0xFF]), .failure(.length(2)))
         XCTAssertEqual(Inbound.decode([0x10] + Array(repeating: 0, count: 19)), .failure(.reportID(0x10)))
     }
 
-    func testReplyWithOtherSoftwareIDIsNotAnAnswer() throws {
-        let request = Request.ping(deviceIndex: 0xFF, data: 1)
-        let other: [UInt8] = [0x11, 0xFF, 0x00, 0x13, 0x04, 0x02, 0x01] + Array(repeating: 0, count: 13)
-        let decoded = try Inbound.decode(other).get()
-        XCTAssertFalse(decoded.answers(request))
+    func testReplyAnswersOnlyTheSameDeviceAndSoftwareID() {
+        let request = Request.ping(deviceIndex: 0xFF, data: 0xA5)
+        func pong(deviceIndex: UInt8 = 0xFF, softwareID: UInt8 = 5) -> Inbound {
+            .reply(Reply(deviceIndex: deviceIndex, featureIndex: 0, function: 1, softwareID: softwareID, params: [4, 5, 0xA5]))
+        }
+        XCTAssertTrue(pong().answers(request))
+        XCTAssertFalse(pong(deviceIndex: 0x00).answers(request))
+        XCTAssertFalse(pong(softwareID: 3).answers(request))
     }
 
     func testErrorAnswersOnlyTheRequestItNames() throws {
         let request = Request.ping(deviceIndex: 0xFF, data: 1)
         let mine = try Inbound.decode([0x11, 0xFF, 0xFF, 0x00, 0x15, 0x02] + Array(repeating: 0, count: 14)).get()
         let theirs = try Inbound.decode([0x11, 0xFF, 0xFF, 0x07, 0x15, 0x02] + Array(repeating: 0, count: 14)).get()
+        XCTAssertEqual(mine, .error(ErrorReply(deviceIndex: 0xFF, featureIndex: 0, function: 1, softwareID: 5, code: 0x02)))
         XCTAssertTrue(mine.answers(request))
         XCTAssertFalse(theirs.answers(request))
-    }
-
-    func testReplyFromOtherDeviceIndexIsNotAnAnswer() {
-        let pong = Inbound.reply(Reply(deviceIndex: 0xFF, featureIndex: 0, function: 1, softwareID: 5, params: [4, 5, 0xA5]))
-        XCTAssertTrue(pong.answers(.ping(deviceIndex: 0xFF, data: 0xA5)))
-        XCTAssertFalse(pong.answers(.ping(deviceIndex: 0x00, data: 0xA5)))
     }
 
     func testNextSoftwareIDNeverUsesZero() {

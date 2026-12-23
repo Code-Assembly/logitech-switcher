@@ -20,17 +20,17 @@ final class HostNameTests: XCTestCase {
         XCTAssertTrue(requests.allSatisfy { $0.params.count <= HIDPP.maxParams })
     }
 
+    func testShorterNameReplacesOnlyThisMacsSlot() throws {
+        let device = FakeDevice()
+        device.hosts[1].name = "Leela's MacBook Pro 16"
+        XCTAssertEqual(try syncHostName("Nimbus", report: discoverDevice(device.exchange), device.exchange), "Nimbus")
+        XCTAssertEqual(device.hosts.map(\.name), ["Planet Express", "Nimbus", ""])
+        XCTAssertEqual(device.writtenSlots, [1])
+    }
+
     func testMatchingNameWritesNothing() throws {
-        let report = DeviceReport(
-            deviceIndex: 0xFF, protocolVersion: "4.5", changeHost: Feature(index: 10, type: 0, version: 1),
-            hostCount: 2, currentHost: 1, changeHostRaw: "", hostsInfo: Feature(index: 11, type: 0, version: 2),
-            capabilitiesRaw: nil,
-            slots: [HostSlot(slot: 0, status: 1, bus: 4, name: "Other", raw: [:]),
-                    HostSlot(slot: 1, status: 1, bus: 4, name: "Planet Express", raw: [:], length: 14, capacity: 24)],
-            notes: [])
-        XCTAssertNil(try syncHostName("Planet Express", report: report) { _ in
-            XCTFail("no request expected")
-            throw ExchangeTimeout(seconds: 0)
-        })
+        let device = FakeDevice()
+        XCTAssertNil(try syncHostName("Nimbus", report: discoverDevice(device.exchange), device.exchange))
+        XCTAssertEqual(device.writtenSlots, [])
     }
 }

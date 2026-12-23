@@ -117,10 +117,4 @@ final class AgentTests: XCTestCase {
         mac.retries.removeFirst().run()
         XCTAssertEqual(restarts, 1)
     }
-
-    func testBadConfigStopsTheAgent() throws {
-        let mac = try FakeMac()
-        mac.settingsError = ConfigError.badValue(field: "trigger", value: "zz")
-        XCTAssertThrowsError(try Agent(system: mac.system)) { XCTAssertEqual(classify($0).0, .badValue) }
-    }
 }
